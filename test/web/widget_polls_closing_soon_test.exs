@@ -75,6 +75,48 @@ defmodule Bonfire.Poll.Web.WidgetPollsClosingSoonTest do
   defp card_names(doc),
     do: doc |> Floki.find("[data-role=poll_card]") |> Enum.map(&Floki.text/1)
 
+  defp render_preview(viewer, poll) do
+    reset_cache(viewer)
+    on_exit(fn -> reset_cache(nil) end)
+
+    %{polls: polls} = WidgetPollsClosingSoonLive.load(viewer, 3)
+    assert cached = Enum.find(polls, &(&1.id == poll.id))
+
+    assigns =
+      WidgetPollsClosingSoonLive.poll_preview_modal_assigns(cached, "/discussion/#{poll.id}")
+
+    render_stateful(Bonfire.UI.Social.ObjectThreadLive, Map.new(assigns), current_user: viewer)
+    |> Floki.parse_document!()
+  end
+
+  test "a local poll preview links to its author without offering remote actions" do
+    author = fake_user!()
+    doc = render_preview(fake_user!(), open_poll!(author, "Local poll"))
+
+    assert Floki.attribute(doc, "[data-id=subject_avatar]", "data-subject-id") == [author.id]
+    assert Floki.find(doc, "[data-role=view_remotely]") == []
+  end
+
+  test "a remote poll preview shows the author's avatar and links to the original poll" do
+    icon_url = "https://mocked.local/media/poll-author.png"
+
+    Tesla.Mock.mock(fn %{method: :get, url: url} ->
+      actor = Bonfire.Federate.ActivityPub.Simulate.actor_json(url)
+      Tesla.Mock.json(put_in(actor, ["icon", "url"], icon_url))
+    end)
+
+    author = Bonfire.Social.Fake.fake_remote_user!()
+    viewer = fake_user!()
+    poll = open_poll!(author, "Remote poll")
+    uri = "https://mocked.local/objects/#{poll.id}"
+    {:ok, _} = Bonfire.Federate.ActivityPub.Peered.save_canonical_uri(poll, uri)
+
+    doc = render_preview(viewer, poll)
+
+    assert Floki.attribute(doc, "[data-id=subject_avatar] img", "src") == [icon_url]
+    assert Floki.attribute(doc, "[data-role=view_remotely] a", "href") == [uri]
+  end
+
   test "shows no results or tallies, even after someone voted" do
     author = fake_user!()
     voter = fake_user!()

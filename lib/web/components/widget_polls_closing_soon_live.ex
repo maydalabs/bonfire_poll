@@ -94,9 +94,8 @@ defmodule Bonfire.Poll.Web.WidgetPollsClosingSoonLive do
   can't drift from how the same modal opens from a feed — via `maybe_apply/4`
   since `bonfire_ui_social` is not a dependency of this extension.
 
-  There's no activity row here (the loader lists questions, not feed entries), so
-  the poll is passed as the object and `ActivityLive` takes its top-of-thread
-  branch — correct for a poll, which is always the root of its own thread.
+  Pass the poll's activity along with the cached question. The thread header
+  uses the activity's subject ID to link the author's avatar.
   """
   def poll_preview_modal_assigns(poll, permalink) do
     object_id = id(poll)
@@ -106,7 +105,7 @@ defmodule Bonfire.Poll.Web.WidgetPollsClosingSoonLive do
     maybe_apply(
       Bonfire.UI.Social.ActivityLive,
       :thread_preview_modal_assigns,
-      [thread_id, object_id, object_id, nil, poll, nil],
+      [thread_id, object_id, object_id, e(poll, :activity, nil), poll, nil],
       fallback_return: [
         thread_id: thread_id,
         object_id: thread_id || object_id,
